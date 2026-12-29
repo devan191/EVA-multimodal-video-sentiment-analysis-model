@@ -1,5 +1,5 @@
-/* A dark cinema: the video is the only light source, and its colour is the
-   emotion being spoken. Everything that is not data stays black and white. */
+/* Black page, white text. Each emotion keeps one colour everywhere it appears:
+   the lettering, the timeline, the card over it and the table. */
 :root {
   color-scheme: dark;
   --text: #f4f4f4;
@@ -32,10 +32,6 @@ button {
 button:hover { border-color: #fff; }
 button.solid { background: #fff; border-color: #fff; color: #000; }
 button.solid:hover { background: #dcdcdc; }
-button.quiet { padding: 0.6rem 1rem; }
-
-/* The light. Fixed to the first screen, so scrolling leaves it behind. */
-#room { position: absolute; inset: 0 0 auto; width: 100%; height: 100svh; min-height: 640px; z-index: -1; }
 
 .theatre {
   display: grid;
@@ -76,7 +72,10 @@ button.quiet { padding: 0.6rem 1rem; }
 .intro p { margin: 1.4rem 0 1.7rem; max-width: 46ch; color: #d0d0d0; }
 .intro .hint { margin: 1.1rem 0 0; font-size: 0.9rem; color: var(--dim); }
 .actions, .samples { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-.samples { margin-top: 1rem; }
+.samples { margin-top: 1.5rem; }
+.sample { display: flex; align-items: center; gap: 1rem; padding: 0.4rem 1.3rem 0.4rem 0.4rem; border-radius: 12px; font-weight: 400; font-size: 0.9rem; line-height: 1.4; text-align: left; color: #d0d0d0; }
+.sample img { display: block; width: 6.4rem; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 7px; }
+.sample strong { display: block; font-weight: 600; font-size: 1rem; color: var(--text); }
 body.over .screen { box-shadow: 0 0 0 2px #fff; }
 
 .recording { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; background: linear-gradient(transparent, #000); }
@@ -102,10 +101,15 @@ body.over .screen { box-shadow: 0 0 0 2px #fff; }
 [data-state="idle"] .word { cursor: default; }
 
 /* Caption */
-.caption { grid-area: caption; display: flex; align-items: end; justify-content: space-between; gap: 2rem; min-height: 5.2rem; padding: 1.1rem 0 0.9rem; }
+.caption { grid-area: caption; display: flex; align-items: end; justify-content: space-between; gap: 2rem; min-height: 7rem; padding: 1.1rem 0 0.9rem; }
 .caption p { margin: 0; }
 .caption .line { max-width: 34ch; font-weight: 600; font-size: clamp(1.25rem, 0.9rem + 1.3vw, 2.05rem); line-height: 1.18; letter-spacing: -0.015em; text-wrap: balance; }
 .caption .line.rest { color: #6f6f6f; }
+.where { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.6rem; color: var(--dim); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+.where span { margin-left: 0.4rem; }
+.where button { padding: 0.45rem; }
+.where button:disabled { opacity: 0.35; cursor: default; border-color: var(--edge); }
+.where svg { display: block; width: 1rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .mood { flex: none; text-align: right; color: var(--dim); }
 .mood strong { display: block; color: var(--text); font-weight: 600; }
 
@@ -114,27 +118,41 @@ body.over .screen { box-shadow: 0 0 0 2px #fff; }
 .play { flex: none; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; padding: 0; background: #fff; border-color: #fff; }
 .play:hover { background: #dcdcdc; }
 .play svg { width: 1.35rem; fill: #000; }
-.river { position: relative; flex: 1; min-width: 0; height: clamp(88px, 15svh, 148px); cursor: pointer; touch-action: pan-y; }
-.river canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.river { position: relative; flex: 1; min-width: 0; height: clamp(108px, 17svh, 164px); cursor: pointer; touch-action: pan-y; }
+.river canvas { position: absolute; inset: 0; width: 100%; height: calc(100% - 1.4rem); }
+.axis { position: absolute; inset: auto 0 0; height: 1.2rem; color: var(--dim); font-size: 0.85rem; line-height: 1.2rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+.axis span { position: absolute; transform: translateX(-50%); }
+.axis span:first-child { transform: none; }
+
+/* All seven scores for the sentence under the pointer */
 .peek {
   position: absolute;
-  bottom: calc(100% + 0.25rem);
-  width: max-content;
-  max-width: min(20rem, 70vw);
-  padding: 0.7rem 0.9rem;
-  background: #000;
+  z-index: 2;
+  bottom: calc(100% + 0.5rem);
+  width: min(19rem, 86vw);
+  padding: 0.9rem 1rem 1rem;
+  background: #161616;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: 10px;
   font-size: 0.9rem;
   line-height: 1.35;
   pointer-events: none;
 }
-.peek b { display: block; margin-top: 0.3rem; font-weight: 600; color: var(--hue); }
+.peek time { color: var(--dim); font-variant-numeric: tabular-nums; }
+.peek p { margin: 0.15rem 0 0.7rem; font-weight: 600; font-size: 1rem; }
+.peek dl { display: grid; gap: 0.32rem; margin: 0; }
+.peek dl div { display: grid; grid-template-columns: 4.6rem 1fr 2.5rem; gap: 0.7rem; align-items: center; color: #c4c4c4; }
+.peek dt { text-transform: capitalize; }
+.peek i { height: 9px; border-radius: 0 4px 4px 0; background: linear-gradient(var(--hue) 0 0) no-repeat 0 / var(--fill) 100% #2a2a2a; }
+.peek dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.peek .best { color: var(--text); font-weight: 600; }
 .clock { flex: none; min-width: 5.4rem; text-align: right; font-size: 0.9rem; font-variant-numeric: tabular-nums; color: var(--dim); }
 
 .status { grid-area: status; margin: 0; min-height: 1.6rem; font-size: 0.9rem; color: var(--dim); }
 .status.error { color: #ff8080; font-weight: 500; }
 [data-state="idle"] .caption { display: none; }
+/* The start screen uses the whole stage, not a 16:9 box. */
+[data-state="idle"] .screen { width: 100%; height: 100%; aspect-ratio: auto; }
 
 /* Below the first screen */
 .transcript, .how { padding: clamp(3.5rem, 8vw, 6.5rem) var(--pad) 0; background: #000; }
@@ -143,27 +161,19 @@ h2 { margin: 0; font: 800 clamp(2rem, 1.2rem + 3vw, 4rem)/0.95 var(--display); f
 .how p { max-width: 64ch; margin: 0 0 1.1rem; color: #cfcfcf; }
 .summary { margin: 0.9rem 0 2.2rem; color: var(--dim); }
 
-#lines { list-style: none; margin: 0; padding: 0; }
-#lines button {
-  display: grid;
-  grid-template-columns: 3.5rem minmax(0, 1fr) minmax(8rem, 17rem) 8.5rem;
-  gap: 1.5rem;
-  align-items: center;
-  width: 100%;
-  padding: 1rem 0;
-  border: 0;
-  border-top: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 0;
-  background: none;
-  text-align: left;
-  line-height: 1.35;
-}
-#lines button:hover, #lines .now button { background: rgb(255 255 255 / 0.07); }
-#lines time { color: var(--dim); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-#lines .said { font-size: 1.15rem; font-weight: 500; }
-#lines .mix { display: flex; height: 12px; border-radius: 6px; overflow: hidden; }
-#lines .mix i { background: var(--hue); }
-#lines .top-emotion { color: var(--hue); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: separate; border-spacing: 3px; margin-left: -3px; font-variant-numeric: tabular-nums; }
+th { padding: 0.4rem 0.5rem; font-weight: 500; font-size: 0.9rem; color: var(--dim); text-align: center; text-transform: capitalize; }
+th:nth-child(-n + 2) { text-align: left; padding-left: 0; }
+td { padding: 0.7rem 0.5rem; }
+td:first-child { width: 4.6rem; padding-left: 0; color: var(--dim); }
+td:nth-child(2) { padding-left: 0; }
+td button, td button:hover { padding: 0; border: 0; border-radius: 0; background: none; font-size: 1.05rem; line-height: 1.35; text-align: left; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td button, tbody tr.now td button { text-decoration: underline; text-underline-offset: 0.3em; }
+/* Stronger score, stronger colour. Capped so the number stays readable. */
+.score { width: 8.5%; min-width: 4.2rem; border-radius: 5px; text-align: center; color: #d6d6d6; background: color-mix(in srgb, var(--hue) min(var(--fill, 0%), 62%), #131313); }
+.score.best { color: #fff; font-weight: 600; box-shadow: inset 0 0 0 2px var(--hue); }
+.score small { display: none; }
 
 @media (max-width: 860px) {
   .theatre {
@@ -175,20 +185,24 @@ h2 { margin: 0; font: 800 clamp(2rem, 1.2rem + 3vw, 4rem)/0.95 var(--display); f
   }
   .stage { height: min(58svh, calc((100vw - 2 * var(--pad)) / var(--ratio, 1.7778))); }
   [data-state="idle"] .stage { container-type: inline-size; height: auto; }
-  [data-state="idle"] .screen { width: 100%; aspect-ratio: auto; }
+  [data-state="idle"] .screen { height: auto; }
   .intro { position: static; padding: 2rem 1.35rem; }
   .intro h1 { font-size: 15cqw; }
 
   .stack { height: 21rem; margin-top: 1.5rem; }
-  .caption { min-height: 6.5rem; }
+  .caption { min-height: 8rem; }
   .how { grid-template-columns: minmax(0, 1fr); }
-  #lines button { grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1rem; }
-  #lines time { display: none; }
-  #lines .mix { grid-column: 1 / -1; order: 3; }
+  /* Each sentence becomes a block with its seven scores under it. */
+  thead { display: none; }
+  table, tbody { display: block; margin: 0; }
+  tbody tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 1.1rem 0; border-top: 1px solid rgb(255 255 255 / 0.14); }
+  td:nth-child(-n + 2) { grid-column: 1 / -1; width: auto; padding: 0 0 0.3rem; }
+  .score { width: auto; min-width: 0; padding: 0.45rem 0.2rem; }
+  .score small { display: block; font-size: 0.75rem; font-weight: 400; text-transform: capitalize; }
 }
 @media (max-width: 520px) {
   [data-state="clip"] .top nav a[href="#how"] { display: none; }
-  .caption { flex-direction: column; align-items: start; justify-content: start; gap: 0.7rem; min-height: 8.5rem; }
+  .caption { flex-direction: column; align-items: start; justify-content: start; gap: 0.7rem; min-height: 11rem; }
   .mood { text-align: left; }
   .top nav { gap: 1rem; font-size: 0.85rem; }
   .deck { flex-wrap: wrap; gap: 0.75rem 1rem; }

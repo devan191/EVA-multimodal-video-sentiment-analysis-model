@@ -70,8 +70,7 @@ export function createRiver(canvas) {
       dirty = true;
     },
     voice(value) { envelope = value; dirty = true; },
-    loudness: (t) => (envelope ? loudness(t) : 0.4),
-    draw(t, hover, dt) {
+    draw(t, hovered, dt) {
       const ratio = Math.min(2, devicePixelRatio || 1);
       const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
       if (!w || !h) return;
@@ -108,9 +107,10 @@ export function createRiver(canvas) {
         context.drawImage(layer, 0, 0);
         context.restore();
       }
-      if (hover >= 0) {
-        context.fillStyle = "rgb(255 255 255 / .55)";
-        context.fillRect(hover * w - ratio / 2, 0, ratio, h);
+      if (hovered) {
+        const from = (hovered.start / duration) * w, to = (hovered.end / duration) * w;
+        context.fillStyle = "rgb(255 255 255 / .16)";
+        context.fillRect(from, 0, to - from, h);
       }
       context.fillStyle = "#fff";
       context.fillRect(Math.min(w - 3 * ratio, Math.max(0, x - 1.5 * ratio)), 0, 3 * ratio, h);

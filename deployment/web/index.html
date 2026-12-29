@@ -14,8 +14,6 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-state="idle">
-  <canvas id="room" aria-hidden="true"></canvas>
-
   <div class="theatre">
     <header class="top">
       <span class="mark">EVA</span>
@@ -52,7 +50,14 @@
     <div class="stack" id="stack" role="group" aria-label="Emotion scores right now"></div>
 
     <div class="caption">
-      <p class="line" id="caption"></p>
+      <div>
+        <div class="where" id="where" hidden>
+          <button id="back" type="button" aria-label="Previous sentence"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button id="next" type="button" aria-label="Next sentence"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+          <span id="when"></span>
+        </div>
+        <p class="line" id="caption"></p>
+      </div>
       <p class="mood" id="mood"></p>
     </div>
 
@@ -62,6 +67,7 @@
       </button>
       <div class="river" id="river" role="slider" tabindex="0" aria-label="Position in the video" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" hidden>
         <canvas id="flow"></canvas>
+        <div class="axis" id="axis" aria-hidden="true"></div>
         <div class="peek" id="peek" hidden></div>
       </div>
       <span class="clock" id="clock" hidden></span>
@@ -70,16 +76,19 @@
   </div>
 
   <section class="transcript" id="transcript" aria-labelledby="transcript-title" hidden>
-    <h2 id="transcript-title">Every line</h2>
+    <h2 id="transcript-title">Every sentence, every score</h2>
     <p class="summary" id="summary"></p>
-    <ol id="lines"></ol>
+    <table>
+      <thead><tr id="heads"></tr></thead>
+      <tbody id="lines"></tbody>
+    </table>
   </section>
 
   <section class="how" id="how">
     <h2>How it works</h2>
     <div>
       <p>Whisper transcribes the clip and splits it into sentences. For each one, three encoders look at the same moment: BERT reads the words, a 3D ResNet watches the first 30 frames, and a small convolutional network listens to the voice. Their outputs are joined and passed to two classifiers, one for emotion and one for sentiment.</p>
-      <p>Everything on screen comes from those scores. The light, the lettering and the river all show the same seven numbers, and the river swells with the loudness of the voice.</p>
+      <p>Everything on screen comes from those scores. The lettering, the timeline and the table all show the same seven numbers, and the timeline swells with the loudness of the voice.</p>
       <p>The model was trained on MELD, a dataset of labelled dialogue from the TV series Friends. It does best on short, conversational English, and it is a demonstration rather than a judgement of what anyone really feels.</p>
     </div>
   </section>

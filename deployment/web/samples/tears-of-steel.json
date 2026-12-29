@@ -1,0 +1,124 @@
+{
+ "title": "A break-up scene, 17 seconds",
+ "video": "tears-of-steel.mp4",
+ "poster": "tears-of-steel.jpg",
+ "credit": "Tears of Steel, © Blender Foundation, CC BY 3.0, shortened",
+ "source": "https://mango.blender.org/about/",
+ "duration": 16.6,
+ "segments": [
+  {
+   "start": 0.11,
+   "end": 1.37,
+   "text": "You're a jerk, Tom.",
+   "emotions": {
+    "anger": 0.15981388092041016,
+    "disgust": 0.3704579472541809,
+    "fear": 0.08016576617956161,
+    "joy": 0.01536446064710617,
+    "neutral": 0.04570261389017105,
+    "sadness": 0.3039311170578003,
+    "surprise": 0.024564219638705254
+   },
+   "sentiments": {
+    "negative": 0.7516435384750366,
+    "neutral": 0.1715213805437088,
+    "positive": 0.07683508843183517
+   }
+  },
+  {
+   "start": 1.37,
+   "end": 4.17,
+   "text": "Look, Celia, we have to follow our passions.",
+   "emotions": {
+    "anger": 0.16265738010406494,
+    "disgust": 0.16835971176624298,
+    "fear": 0.1563548743724823,
+    "joy": 0.0691186860203743,
+    "neutral": 0.23475554585456848,
+    "sadness": 0.1934986412525177,
+    "surprise": 0.015255230478942394
+   },
+   "sentiments": {
+    "negative": 0.3823016285896301,
+    "neutral": 0.49554023146629333,
+    "positive": 0.12215806543827057
+   }
+  },
+  {
+   "start": 4.17,
+   "end": 7.25,
+   "text": "You have your robotics, and I just want to be awesome in space.",
+   "emotions": {
+    "anger": 0.131646990776062,
+    "disgust": 0.16212879121303558,
+    "fear": 0.09975624829530716,
+    "joy": 0.13063021004199982,
+    "neutral": 0.26300889253616333,
+    "sadness": 0.1741156131029129,
+    "surprise": 0.038713239133358
+   },
+   "sentiments": {
+    "negative": 0.2591745853424072,
+    "neutral": 0.5184670686721802,
+    "positive": 0.22235840559005737
+   }
+  },
+  {
+   "start": 7.25,
+   "end": 11.45,
+   "text": "Why don't you just admit that you're freaked out by my robot hand?",
+   "emotions": {
+    "anger": 0.3280479907989502,
+    "disgust": 0.28948670625686646,
+    "fear": 0.05324769392609596,
+    "joy": 0.013010217808187008,
+    "neutral": 0.020316211506724358,
+    "sadness": 0.062241192907094955,
+    "surprise": 0.23364993929862976
+   },
+   "sentiments": {
+    "negative": 0.8282755017280579,
+    "neutral": 0.08947677165269852,
+    "positive": 0.08224764466285706
+   }
+  },
+  {
+   "start": 11.45,
+   "end": 13.25,
+   "text": "I'm not freaked out, but it's...",
+   "emotions": {
+    "anger": 0.032011061906814575,
+    "disgust": 0.06197832152247429,
+    "fear": 0.12314822524785995,
+    "joy": 0.060876619070768356,
+    "neutral": 0.09744095802307129,
+    "sadness": 0.5937914252281189,
+    "surprise": 0.030753375962376595
+   },
+   "sentiments": {
+    "negative": 0.5365481376647949,
+    "neutral": 0.2844351828098297,
+    "positive": 0.17901670932769775
+   }
+  },
+  {
+   "start": 14.45,
+   "end": 16.45,
+   "text": "All right, fine. I'm freaked out.",
+   "emotions": {
+    "anger": 0.12588754296302795,
+    "disgust": 0.4271051287651062,
+    "fear": 0.1276916116476059,
+    "joy": 0.029484160244464874,
+    "neutral": 0.09412113577127457,
+    "sadness": 0.16819344460964203,
+    "surprise": 0.02751695178449154
+   },
+   "sentiments": {
+    "negative": 0.566563606262207,
+    "neutral": 0.33139750361442566,
+    "positive": 0.10203880816698074
+   }
+  }
+ ]
+}

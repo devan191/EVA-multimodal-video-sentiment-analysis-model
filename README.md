@@ -6,11 +6,11 @@ EVA reads the words, the face and the voice in a video, and shows the emotion of
 
 ## What it does
 
-- Upload a clip or record yourself in the browser
-- **The room:** a WebGL shader spills light from the video, coloured by the mix of emotions at that moment
-- **The lettering:** seven words that grow and shrink with their scores as the video plays
-- **The river:** a timeline of all seven scores, as thick as the voice is loud. Drag it to move through the clip
-- Results stream in one sentence at a time, and every line is listed below the player
+- Try the built-in demo, upload a clip or record yourself in the browser
+- **The lettering:** all seven emotions, each in its own colour, growing and shrinking with their scores as the video plays
+- **The timeline:** the same seven colours across the whole clip. Hover to see all seven scores for the sentence at that moment, click or drag to jump there
+- **The table:** every sentence with its timestamp and all seven scores, shaded in the emotion's colour
+- Step through sentence by sentence with the arrow buttons or arrow keys
 
 The interface is plain HTML, CSS and JavaScript with no build step or libraries.
 
@@ -67,9 +67,11 @@ For the terminal instead: `python inference.py path/to/video.mp4`
 
 Both take a `video` file, up to 2 minutes and 100 MB.
 
-### Sample clips
+### Demo clip
 
-To offer ready-made results, put `name.mp4` in `deployment/web/samples/` with a `name.json` next to it: the `/predict/` result plus `"title"` and `"video": "name.mp4"`. Only use footage you have the rights to.
+The start screen offers a ready-made result from `deployment/web/samples/`. To add another, put `name.mp4`, a `name.jpg` still and a `name.json` there: the `/predict/` result plus `title`, `video`, `poster`, `credit` and `source`. Only use footage you have the rights to.
+
+The included clip is a shortened scene from [Tears of Steel](https://mango.blender.org/about/), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 
 ## Layout
 

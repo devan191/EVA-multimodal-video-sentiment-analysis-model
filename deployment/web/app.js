@@ -1,5 +1,4 @@
-import { EMOTIONS, hexOf } from "./emotions.js";
-import { createRoom } from "./room.js";
+import { EMOTIONS } from "./emotions.js";
 import { createStack } from "./stack.js";
 import { createRiver, readVoice } from "./river.js";
 
@@ -13,6 +12,10 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const percent = (p) => `${Math.round(p * 100)}%`;
 const top = (scores) => Object.entries(scores).reduce((a, b) => (b[1] > a[1] ? b : a));
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const exact = (s) => {
+  const tenths = Math.round(s * 10);
+  return `${Math.floor(tenths / 600)}:${((tenths % 600) / 10).toFixed(1).padStart(4, "0")}`;
+};
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 let segments = [];
@@ -22,10 +25,9 @@ let request = null;
 let objectUrl = null;
 let touched = false; // the viewer has already pressed play or scrubbed
 let hoverWord = -1;
-let hoverTime = -1;
+let hovered = null; // sentence under the pointer on the timeline
 let limits = { max_seconds: 120, max_bytes: 100 * 1024 * 1024 };
 
-const room = createRoom($("room"));
 const stack = createStack($("stack"), { onHover: (i) => { hoverWord = i; } });
 const river = createRiver($("flow"));
 
@@ -44,7 +46,7 @@ function setStatus(text, isError = false) {
 
 const EVEN = new Array(7).fill(1 / 7);
 const shown = [...EVEN];
-let lit = 0.6, level = 0.4, phase = 20, previous = performance.now(), current = -2;
+let lit = 0.6, previous = performance.now(), current = "";
 
 const segmentAt = (t) => segments.findIndex((s) => t >= s.start && t < s.end);
 
@@ -83,36 +85,38 @@ function frame(now) {
   const speaking = idle || segmentAt(t) >= 0;
   const scored = idle || segments.some((s) => s.scores);
   lit += ((scored ? (speaking ? 1 : 0.55) : 0.15) - lit) * pull;
-  level += ((idle ? 0.35 : player.paused ? 0.3 : river.loudness(t)) - level) * (1 - Math.exp(-dt * 9));
-
-  const blend = (key) => EMOTIONS.reduce((total, e, i) => total + e[key] * shown[i], 0);
-  if (!calm.matches) phase += dt * blend("speed") * 2.4;
-  room.draw({ screen: $("screen"), weights: shown, phase, turbulence: blend("turbulence"), level, power: 0.2 + lit * (0.45 + level * 0.6) });
   stack.draw(shown, lit, !idle && scored);
   if (segments.length) {
-    river.draw(t, hoverTime < 0 ? -1 : hoverTime / duration, dt);
+    river.draw(t, hovered, dt);
     showMoment(t);
   }
   requestAnimationFrame(frame);
 }
 
+// The sentence at t or, in a pause, the one just spoken.
+function spokenAt(t) {
+  let found = 0;
+  segments.forEach((s, i) => { if (s.start <= t) found = i; });
+  return found;
+}
+
 function showMoment(t) {
   $("clock").textContent = `${clock(t)} / ${clock(duration)}`;
   $("river").setAttribute("aria-valuenow", t.toFixed(1));
-  const i = segmentAt(t);
-  const key = i < 0 ? -1 : segments[i].scores ? i : i + 0.5;
+  const i = spokenAt(t);
+  const pause = segmentAt(t) < 0;
+  const segment = segments[i];
+  const key = `${i}/${pause}/${Boolean(segment.scores)}`;
   if (key === current) return;
   current = key;
-  for (const [n, li] of [...$("lines").children].entries()) li.classList.toggle("now", n === i);
-  const caption = $("caption");
-  if (i < 0) {
-    caption.classList.add("rest"); // keep the last line, greyed, during a pause
-    return;
-  }
-  caption.classList.remove("rest");
-  caption.textContent = segments[i].text;
-  $("river").setAttribute("aria-valuetext", `${clock(t)}, ${segments[i].text}`);
-  const { emotions, sentiments } = segments[i];
+  [...$("lines").children].forEach((row, n) => row.classList.toggle("now", n === i));
+  $("caption").textContent = segment.text;
+  $("caption").classList.toggle("rest", pause);
+  $("when").textContent = `${exact(segment.start)} to ${exact(segment.end)}, sentence ${i + 1} of ${segments.length}`;
+  $("back").disabled = i === 0;
+  $("next").disabled = i === segments.length - 1;
+  $("river").setAttribute("aria-valuetext", `${clock(t)}, ${segment.text}`);
+  const { emotions, sentiments } = segment;
   if (!emotions) return $("mood").replaceChildren();
   const [sentiment, p] = top(sentiments);
   const [emotion, confidence] = top(emotions);
@@ -121,21 +125,23 @@ function showMoment(t) {
     confidence < 0.5 ? `Leaning ${emotion}, not certain` : confidence < 0.75 ? `Probably ${emotion}` : `Confident it is ${emotion}`);
 }
 
-/* Transcript below the first screen */
+/* Table below the first screen: every score at every timestamp */
 
 function renderLines() {
-  $("lines").replaceChildren(...segments.map((segment) => {
-    const button = el("button", { type: "button" },
-      el("time", { textContent: clock(segment.start) }),
-      el("span", { className: "said", textContent: segment.text }),
-      el("span", { className: "mix" }),
-      el("span", { className: "top-emotion" }));
-    button.addEventListener("click", () => {
-      seek(segment.start);
+  $("lines").replaceChildren(...segments.map((segment, i) => {
+    const jump = el("button", { type: "button", textContent: segment.text });
+    const row = el("tr", {}, el("td", { textContent: exact(segment.start) }), el("td", {}, jump),
+      ...EMOTIONS.map((e) => {
+        const cell = el("td", { className: "score" }, el("small", { textContent: e.name }), el("span"));
+        cell.style.setProperty("--hue", e.hex);
+        return cell;
+      }));
+    row.addEventListener("click", () => {
+      goTo(i);
       play();
       window.scrollTo({ top: 0 });
     });
-    return el("li", {}, button);
+    return row;
   }));
   segments.forEach((s, i) => s.emotions && renderScores(i));
   $("transcript").hidden = false;
@@ -144,18 +150,23 @@ function renderLines() {
 function renderScores(i) {
   const segment = segments[i];
   segment.scores = EMOTIONS.map((e) => segment.emotions[e.name]);
-  const li = $("lines").children[i];
-  const [emotion, p] = top(segment.emotions);
-  const label = li.querySelector(".top-emotion");
-  label.style.setProperty("--hue", hexOf[emotion]);
-  label.textContent = `${emotion} ${percent(p)}`;
-  const mix = li.querySelector(".mix");
-  mix.title = Object.entries(segment.emotions).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${percent(v)}`).join(", ");
-  mix.replaceChildren(...EMOTIONS.map((e, n) => {
-    const part = el("i");
-    part.style.cssText = `--hue:${e.hex};flex:${segment.scores[n]}`;
-    return part;
-  }));
+  const best = Math.max(...segment.scores);
+  $("lines").children[i].querySelectorAll(".score").forEach((cell, e) => {
+    const p = segment.scores[e];
+    cell.querySelector("span").textContent = percent(p);
+    cell.style.setProperty("--fill", `${Math.round(p * 100)}%`);
+    cell.classList.toggle("best", p === best);
+  });
+}
+
+function renderAxis() {
+  const every = [1, 2, 5, 10, 15, 20, 30].find((s) => duration / s <= 8) || 60;
+  $("axis").replaceChildren();
+  for (let t = 0; t <= duration - every * 0.3; t += every) {
+    const tick = el("span", { textContent: clock(t) });
+    tick.style.left = `${(t / duration) * 100}%`;
+    $("axis").append(tick);
+  }
 }
 
 function renderSummary() {
@@ -183,6 +194,10 @@ function seek(seconds) {
   player.currentTime = Math.max(0, Math.min(duration - 0.05, seconds + 0.01));
 }
 
+const goTo = (i) => segments[i] && seek(segments[i].start);
+
+const step = (by) => goTo(spokenAt(player.currentTime) + by);
+
 function togglePlay() {
   touched = true;
   if (player.paused) play();
@@ -202,27 +217,37 @@ player.addEventListener("loadedmetadata", () => {
   }
 });
 $("play").addEventListener("click", togglePlay);
+$("back").addEventListener("click", () => step(-1));
+$("next").addEventListener("click", () => step(1));
 
 function timeFrom(event) {
   const box = $("river").getBoundingClientRect();
   return Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * duration;
 }
 
+// The card over the timeline: all seven scores for the sentence under the pointer.
 function showPeek(event) {
-  hoverTime = timeFrom(event);
-  const segment = segments[segmentAt(hoverTime)];
+  const segment = segments[segmentAt(timeFrom(event))];
   const peek = $("peek");
   peek.hidden = !segment;
-  if (!segment) return;
-  peek.replaceChildren(segment.text);
-  if (segment.emotions) {
-    const [emotion, p] = top(segment.emotions);
-    peek.style.setProperty("--hue", hexOf[emotion]);
-    peek.append(el("b", { textContent: `${emotion} ${percent(p)}` }));
+  if (segment !== hovered && segment) {
+    const list = el("dl");
+    const best = segment.scores ? Math.max(...segment.scores) : 0;
+    for (const [e, { name, hex }] of EMOTIONS.entries()) {
+      const p = segment.scores?.[e] ?? 0;
+      const row = el("div", { className: p && p === best ? "best" : "" },
+        el("dt", { textContent: name }), el("i"), el("dd", { textContent: segment.scores ? percent(p) : "" }));
+      row.style.cssText = `--hue:${hex};--fill:${p * 100}%`;
+      list.append(row);
+    }
+    peek.replaceChildren(el("time", { textContent: `${exact(segment.start)} to ${exact(segment.end)}` }),
+      el("p", { textContent: segment.text }), list);
   }
+  hovered = segment || null;
+  if (!segment) return;
   const wide = $("river").clientWidth;
-  const x = (hoverTime / duration) * wide;
-  peek.style.left = `${Math.max(0, Math.min(wide - peek.offsetWidth, x - peek.offsetWidth / 2))}px`;
+  const middle = ((segment.start + segment.end) / 2 / duration) * wide;
+  peek.style.left = `${Math.max(0, Math.min(wide - peek.offsetWidth, middle - peek.offsetWidth / 2))}px`;
 }
 
 $("river").addEventListener("pointerdown", (event) => {
@@ -234,12 +259,14 @@ $("river").addEventListener("pointermove", (event) => {
   if (event.buttons) seek(timeFrom(event));
 });
 $("river").addEventListener("pointerleave", () => {
-  hoverTime = -1;
+  hovered = null;
   $("peek").hidden = true;
 });
 $("river").addEventListener("keydown", (event) => {
-  const moves = { ArrowLeft: -2, ArrowDown: -2, ArrowRight: 2, ArrowUp: 2, Home: -Infinity, End: Infinity };
-  if (event.key in moves) seek(player.currentTime + moves[event.key]);
+  if (event.key === "ArrowLeft" || event.key === "ArrowDown") step(-1);
+  else if (event.key === "ArrowRight" || event.key === "ArrowUp") step(1);
+  else if (event.key === "Home") goTo(0);
+  else if (event.key === "End") goTo(segments.length - 1);
   else if (event.key === " " || event.key === "Enter") togglePlay();
   else return;
   event.preventDefault();
@@ -252,15 +279,16 @@ function reset() {
   request?.abort();
   segments = [];
   duration = 0;
-  current = -2;
+  current = "";
   touched = false;
+  hovered = null;
   document.body.dataset.state = "idle";
   document.documentElement.style.removeProperty("--ratio");
   $("lines").replaceChildren();
   $("summary").textContent = "";
   $("caption").textContent = "";
   $("mood").replaceChildren();
-  for (const id of ["transcript", "river", "play", "clock", "again", "peek"]) $(id).hidden = true;
+  for (const id of ["transcript", "river", "play", "clock", "again", "peek", "where"]) $(id).hidden = true;
   $("intro").hidden = false;
   player.pause();
   player.hidden = true;
@@ -286,10 +314,11 @@ function showResults(found, seconds) {
   segments = found;
   // Recordings report no length of their own until they have been played.
   duration = Math.max(seconds, Number.isFinite(player.duration) ? player.duration : 0);
-  current = -2;
+  current = "";
   river.load(segments, duration);
   $("river").setAttribute("aria-valuemax", duration.toFixed(1));
-  for (const id of ["river", "play", "clock"]) $(id).hidden = false;
+  for (const id of ["river", "play", "clock", "where"]) $(id).hidden = false;
+  renderAxis();
   renderLines();
 }
 
@@ -308,16 +337,16 @@ function handle(event, blob) {
   if (event.type === "transcript") {
     showResults(event.segments, event.duration);
     listen(blob, run);
-    setStatus(`Reading the emotion in ${plural(segments.length, "line")}`);
+    setStatus(`Reading the emotion in ${plural(segments.length, "sentence")}`);
   }
   if (event.type === "segment") {
     Object.assign(segments[event.index], { emotions: event.emotions, sentiments: event.sentiments });
     renderScores(event.index);
-    setStatus(`Read ${event.index + 1} of ${plural(segments.length, "line")}`);
+    setStatus(`Read ${event.index + 1} of ${plural(segments.length, "sentence")}`);
   }
   if (event.type === "done") {
     renderSummary();
-    setStatus(`Read ${plural(segments.length, "line")} in ${Math.max(1, Math.round(event.seconds))} s. Drag along the river to move through the clip.`);
+    setStatus(`Read ${plural(segments.length, "sentence")} in ${Math.max(1, Math.round(event.seconds))} s. ${matchMedia("(hover: hover)").matches ? "Hover over" : "Tap"} the timeline to see the scores at any moment.`);
     if (!touched && !calm.matches) play();
   }
   if (event.type === "error") throw new Error(event.message);
@@ -419,7 +448,8 @@ function openSample(sample) {
   showVideo(src);
   showResults(sample.segments.map((s) => ({ ...s })), sample.duration);
   renderSummary();
-  setStatus("Saved result for a sample clip. Drag along the river to move through it.");
+  setStatus("Demo clip, analyzed earlier by the same model. ");
+  $("status").append(el("a", { href: sample.source, target: "_blank", rel: "noopener", textContent: sample.credit }));
   fetch(src).then((r) => r.blob()).then((blob) => listen(blob, id)).catch(() => {});
   play();
 }
@@ -427,9 +457,10 @@ function openSample(sample) {
 async function loadSamples() {
   const samples = await fetch("api/samples").then((r) => r.json()).catch(() => []);
   if (!samples.length) return;
-  $("samples").replaceChildren(el("span", { textContent: "No clip handy?" }));
   for (const sample of samples) {
-    const button = el("button", { type: "button", className: "quiet", textContent: `Watch "${sample.title}"` });
+    const poster = el("img", { src: `samples/${sample.poster}`, alt: "", width: 128, height: 72 });
+    const button = el("button", { type: "button", className: "sample" }, poster,
+      el("span", {}, el("strong", { textContent: "Try the demo" }), sample.title));
     button.addEventListener("click", () => openSample(sample));
     $("samples").append(button);
   }
@@ -437,6 +468,8 @@ async function loadSamples() {
 }
 
 /* Wiring */
+
+$("heads").append(...["Time", "Sentence", ...EMOTIONS.map((e) => e.name)].map((text) => el("th", { scope: "col", textContent: text })));
 
 $("choose").addEventListener("click", () => $("file").click());
 $("file").addEventListener("change", () => {
