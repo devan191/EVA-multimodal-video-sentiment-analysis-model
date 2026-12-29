@@ -7,4 +7,4 @@ tqdm==4.65.0
 opencv-python==4.10.0.84
 soundfile==0.12.1
 tensorboard==2.18.0
-scikit-metrics==0.1.0
+scikit-learn

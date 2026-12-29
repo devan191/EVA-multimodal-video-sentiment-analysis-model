@@ -78,28 +78,26 @@ class MELDDataset(Dataset):
         return torch.FloatTensor(np.array(frames)).permute(0, 3, 1, 2)
     
     def _extract_audio_features(self, video_path):
-        audio_path = video_path.replace('.mp4', '.wav')
-        
         try:
             if not shutil.which("ffmpeg"):
                 raise EnvironmentError("FFmpeg is not installed or not on PATH")
             
-            subprocess.run([
-                'ffmpeg',
+            # 16 kHz mono samples straight from ffmpeg, so nothing is written to the dataset
+            raw = subprocess.run([
+                'ffmpeg', '-nostdin',
                 '-i', video_path,
                 '-vn',
-                '-acodec', 'pcm_s16le',
                 '-ar', '16000',
                 '-ac', '1',
-                audio_path
-            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                '-f', 's16le',
+                '-'
+            ], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+            if not raw:
+                raise ValueError("No audio in this clip")
             
-            waveform, sample_rate = torchaudio.load(audio_path)
+            samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768
+            waveform = torch.from_numpy(samples).unsqueeze(0)
             
-            if sample_rate != 16000:
-                resampler = torchaudio.transforms.Resample(sample_rate, 16000)
-                waveform = resampler(waveform)
-                
             mel_spectrogram = torchaudio.transforms.MelSpectrogram(
                 sample_rate=16000,
                 n_mels=64,
@@ -123,9 +121,6 @@ class MELDDataset(Dataset):
             raise ValueError(f"Audio extraction error: {str(e)}")
         except Exception as e:
             raise ValueError(f"Audio error: {str(e)}")
-        finally:
-            if os.path.exists(audio_path):
-                os.remove(audio_path)
     
     def __len__(self):
         return len(self.data)

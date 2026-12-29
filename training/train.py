@@ -1,6 +1,5 @@
 import os
 import argparse
-import torchaudio
 import torch
 from tqdm import tqdm
 import json
@@ -31,10 +30,6 @@ def parse_args():
 
 
 def main():
-    
-    print("Available audio backends:")
-    print(str(torchaudio.list_audio_backends()))
-
     args = parse_args()
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 

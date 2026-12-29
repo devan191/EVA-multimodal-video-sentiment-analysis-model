@@ -25,6 +25,28 @@ clip ─ Whisper ─ face ─── 3D ResNet-18 ─────┼─ fusion �
 
 Each encoder produces 128 features. They are concatenated, fused, and passed to two classification heads. BERT and the 3D ResNet are pretrained and frozen; the projections, fusion layer and heads were trained on [MELD](https://affective-meld.github.io/), labelled dialogue from the TV series Friends.
 
+## Results
+
+On the full MELD test set, 2,610 clips:
+
+| | Accuracy | Weighted F1 | Always guessing "neutral" |
+| --- | --- | --- | --- |
+| Sentiment, 3 classes | 65.8% | 66.1% | 48.1% accuracy |
+| Emotion, 7 classes | 49.9% | 53.1% | 48.1% accuracy |
+
+Nearly half the test clips are neutral, so emotion accuracy alone says little. F1 per emotion: neutral 0.64, joy 0.56, surprise 0.50, anger 0.41, sadness 0.32, disgust 0.16, fear 0.11. Disgust and fear have only 68 and 50 test clips.
+
+These scores use MELD's own transcripts and clip boundaries. The app has to get both from Whisper, so expect it to do somewhat worse on new video.
+
+To run the evaluation, with MELD in `dataset/`, the weights in `training/saved_models/` and ffmpeg installed:
+
+```
+cd training
+pip install -r requirements.txt
+python make_subsets.py   # once: train.py reads the train2 part of the training set
+python train.py --resume --epochs 0
+```
+
 ## Making it fast on a free CPU
 
 The demo runs on 2 vCPUs. Profiling the first version showed the 3D ResNet taking 7.4 s per sentence, about 85% of the time spent on each one.
@@ -37,7 +59,7 @@ The demo runs on 2 vCPUs. Profiling the first version showed the 3D ResNet takin
 
 \* All three encoders together, for the new version.
 
-- Video input reduced from 224 to 160 pixels. On the 20 sentences of the test clip, the top emotion and sentiment were unchanged. This has not been measured on the full MELD test set; set `EVA_VIDEO_SIZE=224` for the training resolution.
+- Video input reduced from 224 to 160 pixels. On the full test set this scores 49.8% for emotion and 66.0% for sentiment, against 49.9% and 65.8% at 224. Set `EVA_VIDEO_SIZE=224` for the training resolution.
 - Transcription moved to faster-whisper with int8 weights
 - Frames and audio are read in one pass, with no ffmpeg re-encode per sentence
 - Results are streamed, so the first ones show up before the clip is finished
