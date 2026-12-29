@@ -71,8 +71,12 @@ def main():
     if args.resume and os.path.exists(checkpoint_path):
         print(f"Resuming from checkpoint: {checkpoint_path}")
         checkpoint = torch.load(checkpoint_path, map_location=device)
-        model.load_state_dict(checkpoint['model_state_dict'])
-        optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+        if 'model_state_dict' in checkpoint:
+            model.load_state_dict(checkpoint['model_state_dict'])
+            optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+        else:
+            # The published checkpoint holds the weights only
+            model.load_state_dict(checkpoint)
         # best_val_loss = checkpoint.get('best_val_loss', float('inf'))
         # start_epoch = checkpoint.get('epoch', 0) + 1
         # print(f"Resumed from epoch {start_epoch}, best_val_loss={best_val_loss}")
