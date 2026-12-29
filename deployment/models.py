@@ -1,13 +1,15 @@
 import torch
 import torch.nn as nn
-from transformers import BertModel
+from transformers import BertConfig, BertModel
 from torchvision import models as vision_models
 
 
 class TextEncoder(nn.Module):
     def __init__(self):
         super().__init__()
-        self.bert = BertModel.from_pretrained('bert-base-uncased')
+        # Architecture only: the checkpoint already holds every weight, so nothing
+        # needs downloading at startup. BertConfig() defaults are bert-base-uncased.
+        self.bert = BertModel(BertConfig())
 
         for param in self.bert.parameters():
             param.requires_grad = False
@@ -27,7 +29,7 @@ class TextEncoder(nn.Module):
 class VideoEncoder(nn.Module):
     def __init__(self):
         super().__init__()
-        self.backbone = vision_models.video.r3d_18(pretrained=True)
+        self.backbone = vision_models.video.r3d_18(weights=None)
 
         for param in self.backbone.parameters():
             param.requires_grad = False

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
+  <title>EVA: watch the feeling change</title>
+  <meta name="description" content="EVA reads the words, face and voice in a video and shows the emotion of every sentence as it plays.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,100..900&family=Onest:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-state="idle">
+  <canvas id="room" aria-hidden="true"></canvas>
+
+  <div class="theatre">
+    <header class="top">
+      <span class="mark">EVA</span>
+      <nav aria-label="Project">
+        <button class="quiet" id="again" type="button" hidden>New clip</button>
+        <a href="#how">How it works</a>
+        <a href="https://github.com/devan191/EVA-multimodal-video-sentiment-analysis-model">Source code</a>
+      </nav>
+    </header>
+
+    <main class="stage" id="stage">
+      <div class="screen" id="screen">
+        <video id="player" playsinline hidden></video>
+
+        <div class="intro" id="intro">
+          <h1>Watch the feeling change</h1>
+          <p>EVA reads the words, the face and the voice in a video, and shows the emotion of every sentence as it plays.</p>
+          <div class="actions">
+            <button class="solid" id="choose" type="button">Choose a video</button>
+            <button id="record" type="button">Record yourself</button>
+          </div>
+          <p class="hint" id="limits">Or drop one anywhere. Up to 2 minutes, in English.</p>
+          <div class="samples" id="samples" hidden></div>
+          <input id="file" type="file" accept="video/*" hidden>
+        </div>
+
+        <div class="recording" id="recording" hidden>
+          <span id="countdown" role="timer"></span>
+          <button class="solid" id="stop" type="button">Stop and analyze</button>
+        </div>
+      </div>
+    </main>
+
+    <div class="stack" id="stack" role="group" aria-label="Emotion scores right now"></div>
+
+    <div class="caption">
+      <p class="line" id="caption"></p>
+      <p class="mood" id="mood"></p>
+    </div>
+
+    <div class="deck" id="deck">
+      <button class="play" id="play" type="button" aria-label="Play" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path id="playicon" d="M7 4l13 8-13 8z"/></svg>
+      </button>
+      <div class="river" id="river" role="slider" tabindex="0" aria-label="Position in the video" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" hidden>
+        <canvas id="flow"></canvas>
+        <div class="peek" id="peek" hidden></div>
+      </div>
+      <span class="clock" id="clock" hidden></span>
+    </div>
+    <p class="status" id="status" role="status"></p>
+  </div>
+
+  <section class="transcript" id="transcript" aria-labelledby="transcript-title" hidden>
+    <h2 id="transcript-title">Every line</h2>
+    <p class="summary" id="summary"></p>
+    <ol id="lines"></ol>
+  </section>
+
+  <section class="how" id="how">
+    <h2>How it works</h2>
+    <div>
+      <p>Whisper transcribes the clip and splits it into sentences. For each one, three encoders look at the same moment: BERT reads the words, a 3D ResNet watches the first 30 frames, and a small convolutional network listens to the voice. Their outputs are joined and passed to two classifiers, one for emotion and one for sentiment.</p>
+      <p>Everything on screen comes from those scores. The light, the lettering and the river all show the same seven numbers, and the river swells with the loudness of the voice.</p>
+      <p>The model was trained on MELD, a dataset of labelled dialogue from the TV series Friends. It does best on short, conversational English, and it is a demonstration rather than a judgement of what anyone really feels.</p>
+    </div>
+  </section>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

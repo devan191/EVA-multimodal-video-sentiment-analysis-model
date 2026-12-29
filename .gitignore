@@ -1,6 +1,7 @@
 # Ignore dataset and large files
 /dataset/
 *.mp4
+!deployment/web/samples/*.mp4
 *.wav
 *.npy
 *.pt

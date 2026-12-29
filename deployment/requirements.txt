@@ -2,12 +2,10 @@ torch
 torchaudio
 torchvision
 transformers
-openai-whisper
-opencv-python
+faster-whisper
+av
+opencv-python-headless<5
 numpy
-soundfile
-ffmpeg-python
 fastapi
 uvicorn
 python-multipart
-gradio

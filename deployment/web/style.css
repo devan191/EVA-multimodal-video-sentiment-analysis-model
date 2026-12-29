@@ -1,0 +1,201 @@
+/* A dark cinema: the video is the only light source, and its colour is the
+   emotion being spoken. Everything that is not data stays black and white. */
+:root {
+  color-scheme: dark;
+  --text: #f4f4f4;
+  --dim: #a3a3a3;
+  --edge: rgb(255 255 255 / 0.28);
+  --tone: #8fa3b8;
+  --pad: clamp(1rem, 2.6vw, 2.5rem);
+  --display: "Anybody", "Arial Narrow", sans-serif;
+  --body: "Onest", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: #000; scroll-behavior: smooth; }
+body { margin: 0; color: var(--text); font: 400 1rem/1.55 var(--body); }
+a { color: inherit; text-decoration-color: var(--edge); text-underline-offset: 0.3em; }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+button {
+  font: 500 1rem/1 var(--body);
+  color: var(--text);
+  background: rgb(0 0 0 / 0.5);
+  border: 1px solid var(--edge);
+  border-radius: 99px;
+  padding: 0.95rem 1.4rem;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+button:hover { border-color: #fff; }
+button.solid { background: #fff; border-color: #fff; color: #000; }
+button.solid:hover { background: #dcdcdc; }
+button.quiet { padding: 0.6rem 1rem; }
+
+/* The light. Fixed to the first screen, so scrolling leaves it behind. */
+#room { position: absolute; inset: 0 0 auto; width: 100%; height: 100svh; min-height: 640px; z-index: -1; }
+
+.theatre {
+  display: grid;
+  height: 100svh;
+  min-height: 640px;
+  padding: 0 var(--pad) 0.75rem;
+  grid-template-columns: minmax(0, 1.75fr) minmax(16rem, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "top top" "stage stack" "caption caption" "deck deck" "status status";
+  column-gap: clamp(2rem, 5vw, 5.5rem);
+}
+
+.top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.5rem; }
+.mark { font: 900 1.7rem/1 var(--display); font-stretch: 150%; }
+.top nav { white-space: nowrap; display: flex; align-items: center; gap: 1.6rem; font-size: 0.95rem; }
+
+/* Screen */
+.stage { grid-area: stage; container-type: size; display: grid; place-items: center; }
+.screen {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--ratio, 1.7778)));
+  aspect-ratio: var(--ratio, 1.7778);
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.screen video { display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+.screen video.mirror { transform: scaleX(-1); }
+
+.intro { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: clamp(1.25rem, 4cqw, 3.5rem); }
+.intro h1 {
+  margin: 0;
+  max-width: 9ch;
+  font: 800 clamp(2.4rem, min(10cqw, 15cqh), 7rem)/0.92 var(--display);
+  font-stretch: 78%;
+  letter-spacing: -0.015em;
+}
+.intro p { margin: 1.4rem 0 1.7rem; max-width: 46ch; color: #d0d0d0; }
+.intro .hint { margin: 1.1rem 0 0; font-size: 0.9rem; color: var(--dim); }
+.actions, .samples { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.samples { margin-top: 1rem; }
+body.over .screen { box-shadow: 0 0 0 2px #fff; }
+
+.recording { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; background: linear-gradient(transparent, #000); }
+.recording span { font-variant-numeric: tabular-nums; }
+
+/* Seven words, sized by score. app.js sets each row's height and letterforms. */
+.stack { grid-area: stack; position: relative; min-height: 0; }
+.word {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--hue);
+  will-change: transform;
+}
+.word b { display: block; font-family: var(--display); line-height: 0; white-space: nowrap; transform-origin: left; text-transform: uppercase; }
+.word span { width: 2.9rem; text-align: right; font: 500 0.9rem/1 var(--body); font-variant-numeric: tabular-nums; color: var(--text); }
+[data-state="idle"] .word { cursor: default; }
+
+/* Caption */
+.caption { grid-area: caption; display: flex; align-items: end; justify-content: space-between; gap: 2rem; min-height: 5.2rem; padding: 1.1rem 0 0.9rem; }
+.caption p { margin: 0; }
+.caption .line { max-width: 34ch; font-weight: 600; font-size: clamp(1.25rem, 0.9rem + 1.3vw, 2.05rem); line-height: 1.18; letter-spacing: -0.015em; text-wrap: balance; }
+.caption .line.rest { color: #6f6f6f; }
+.mood { flex: none; text-align: right; color: var(--dim); }
+.mood strong { display: block; color: var(--text); font-weight: 600; }
+
+/* Timeline */
+.deck { grid-area: deck; display: flex; align-items: center; gap: 1.1rem; }
+.play { flex: none; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; padding: 0; background: #fff; border-color: #fff; }
+.play:hover { background: #dcdcdc; }
+.play svg { width: 1.35rem; fill: #000; }
+.river { position: relative; flex: 1; min-width: 0; height: clamp(88px, 15svh, 148px); cursor: pointer; touch-action: pan-y; }
+.river canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.peek {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  width: max-content;
+  max-width: min(20rem, 70vw);
+  padding: 0.7rem 0.9rem;
+  background: #000;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.peek b { display: block; margin-top: 0.3rem; font-weight: 600; color: var(--hue); }
+.clock { flex: none; min-width: 5.4rem; text-align: right; font-size: 0.9rem; font-variant-numeric: tabular-nums; color: var(--dim); }
+
+.status { grid-area: status; margin: 0; min-height: 1.6rem; font-size: 0.9rem; color: var(--dim); }
+.status.error { color: #ff8080; font-weight: 500; }
+[data-state="idle"] .caption { display: none; }
+
+/* Below the first screen */
+.transcript, .how { padding: clamp(3.5rem, 8vw, 6.5rem) var(--pad) 0; background: #000; }
+.how { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 1.5rem 3rem; padding-bottom: 6rem; }
+h2 { margin: 0; font: 800 clamp(2rem, 1.2rem + 3vw, 4rem)/0.95 var(--display); font-stretch: 78%; }
+.how p { max-width: 64ch; margin: 0 0 1.1rem; color: #cfcfcf; }
+.summary { margin: 0.9rem 0 2.2rem; color: var(--dim); }
+
+#lines { list-style: none; margin: 0; padding: 0; }
+#lines button {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) minmax(8rem, 17rem) 8.5rem;
+  gap: 1.5rem;
+  align-items: center;
+  width: 100%;
+  padding: 1rem 0;
+  border: 0;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  line-height: 1.35;
+}
+#lines button:hover, #lines .now button { background: rgb(255 255 255 / 0.07); }
+#lines time { color: var(--dim); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+#lines .said { font-size: 1.15rem; font-weight: 500; }
+#lines .mix { display: flex; height: 12px; border-radius: 6px; overflow: hidden; }
+#lines .mix i { background: var(--hue); }
+#lines .top-emotion { color: var(--hue); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 860px) {
+  .theatre {
+    height: auto;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "top" "stage" "caption" "deck" "status" "stack";
+  }
+  .stage { height: min(58svh, calc((100vw - 2 * var(--pad)) / var(--ratio, 1.7778))); }
+  [data-state="idle"] .stage { container-type: inline-size; height: auto; }
+  [data-state="idle"] .screen { width: 100%; aspect-ratio: auto; }
+  .intro { position: static; padding: 2rem 1.35rem; }
+  .intro h1 { font-size: 15cqw; }
+
+  .stack { height: 21rem; margin-top: 1.5rem; }
+  .caption { min-height: 6.5rem; }
+  .how { grid-template-columns: minmax(0, 1fr); }
+  #lines button { grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem 1rem; }
+  #lines time { display: none; }
+  #lines .mix { grid-column: 1 / -1; order: 3; }
+}
+@media (max-width: 520px) {
+  [data-state="clip"] .top nav a[href="#how"] { display: none; }
+  .caption { flex-direction: column; align-items: start; justify-content: start; gap: 0.7rem; min-height: 8.5rem; }
+  .mood { text-align: left; }
+  .top nav { gap: 1rem; font-size: 0.85rem; }
+  .deck { flex-wrap: wrap; gap: 0.75rem 1rem; }
+  .river { flex-basis: 100%; order: -1; }
+  .clock { margin-left: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}

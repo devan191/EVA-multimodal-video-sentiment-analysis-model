@@ -1,314 +1,222 @@
-import torch
-from models import MultimodalSentimentModel
+"""Video -> per-sentence emotion and sentiment.
+
+`Analyzer.stream()` yields results as they are ready, so the interface can show
+the transcript within seconds and fill in emotions sentence by sentence.
+
+Preprocessing follows training/meld_dataset.py (BGR frames scaled to 0-1, first
+30 frames of the utterance, per-utterance normalised mel), except for VIDEO_SIZE.
+"""
 import os
+import sys
+import threading
+import time
+
+import av
 import cv2
 import numpy as np
-import subprocess
+import torch
 import torchaudio
+from faster_whisper import WhisperModel
 from transformers import AutoTokenizer
-import whisper
-import sys
 
-EMOTION_MAP = {0: "anger", 1: "disgust", 2: "fear",
-               3: "joy", 4: "neutral", 5: "sadness", 6: "surprise"}
-SENTIMENT_MAP = {0: "negative", 1: "neutral", 2: "positive"}
+from models import MultimodalSentimentModel
+
+EMOTIONS = ["anger", "disgust", "fear", "joy", "neutral", "sadness", "surprise"]
+SENTIMENTS = ["negative", "neutral", "positive"]
+
+SAMPLE_RATE = 16000
+FRAMES = 30
+MEL_FRAMES = 300
+# Training used 224. At 160 the video network is about 5x faster on 2 CPU threads
+# and picked the same labels on a 20-line test clip; set 224 for exact parity.
+VIDEO_SIZE = int(os.getenv("EVA_VIDEO_SIZE", "160"))
+MAX_SECONDS = int(os.getenv("EVA_MAX_SECONDS", "120"))
+WHISPER_MODEL = os.getenv("EVA_WHISPER", "base")
 
 
-def install_ffmpeg():
-    print("Starting Ffmpeg installation...")
+class UserError(ValueError):
+    """A problem with the uploaded clip, worded for the person who uploaded it."""
 
-    subprocess.check_call([sys.executable, "-m", "pip",
-                          "install", "--upgrade", "pip"])
 
-    subprocess.check_call([sys.executable, "-m", "pip",
-                          "install", "--upgrade", "setuptools"])
-
+def cpu_threads():
+    # In a container os.cpu_count() reports the host's cores, and running dozens
+    # of threads on 2 vCPUs is far slower than running 2. Spaces set CPU_CORES.
     try:
-        subprocess.check_call([sys.executable, "-m", "pip",
-                               "install", "ffmpeg-python"])
-        print("Installed ffmpeg-python successfully")
-    except subprocess.CalledProcessError as e:
-        print("Failed to install ffmpeg-python via pip")
-
+        return max(1, int(float(os.environ["CPU_CORES"])))
+    except (KeyError, ValueError):
+        pass
     try:
-        subprocess.check_call([
-            "wget",
-            "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz",
-            "-O", "/tmp/ffmpeg.tar.xz"
-        ])
+        with open("/sys/fs/cgroup/cpu.max") as f:
+            quota, period = f.read().split()
+        return max(1, round(int(quota) / int(period)))
+    except (OSError, ValueError):  # not in a container, or no limit set
+        return min(8, os.cpu_count() or 2)
 
-        subprocess.check_call([
-            "tar", "-xf", "/tmp/ffmpeg.tar.xz", "-C", "/tmp/"
-        ])
 
-        result = subprocess.run(
-            ["find", "/tmp", "-name", "ffmpeg", "-type", "f"],
-            capture_output=True,
-            text=True
-        )
-        ffmpeg_path = result.stdout.strip()
-
-        subprocess.check_call(["cp", ffmpeg_path, "/usr/local/bin/ffmpeg"])
-
-        subprocess.check_call(["chmod", "+x", "/usr/local/bin/ffmpeg"])
-
-        print("Installed static FFmpeg binary successfully")
-    except Exception as e:
-        print(f"Failed to install static FFmpeg: {e}")
-
+def read_audio(path):
+    """The clip's audio as 16 kHz mono float32."""
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+    chunks, samples = [], 0
     try:
-        result = subprocess.run(["ffmpeg", "-version"],
-                                capture_output=True, text=True, check=True)
-        print("FFmpeg version:")
-        print(result.stdout)
-        return True
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        print("FFmpeg installation verification failed")
-        return False
-
-class VideoProcessor:
-    def process_video(self, video_path):
-        cap = cv2.VideoCapture(video_path)
-        frames = []
-
-        try:
-            if not cap.isOpened():
-                raise ValueError(f"Video not found: {video_path}")
-
-            # Try and read first frame to validate video
-            ret, frame = cap.read()
-            if not ret or frame is None:
-                raise ValueError(f"Video not found: {video_path}")
-
-            # Reset index to not skip first frame
-            cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-
-            while len(frames) < 30 and cap.isOpened():
-                ret, frame = cap.read()
-                if not ret:
+        with av.open(path) as container:
+            if not container.streams.audio:
+                raise UserError("This clip has no audio track. EVA needs speech to work with.")
+            packets = container.demux(container.streams.audio[0])
+            while samples <= MAX_SECONDS * SAMPLE_RATE:
+                packet = next(packets, None)
+                if packet is None:
                     break
-
-                frame = cv2.resize(frame, (224, 224))
-                frame = frame / 255.0
-                frames.append(frame)
-
-        except Exception as e:
-            raise ValueError(f"Video error: {str(e)}")
-        finally:
-            cap.release()
-
-        if (len(frames) == 0):
-            raise ValueError("No frames could be extracted")
-
-        # Pad or truncate frames
-        if len(frames) < 30:
-            frames += [np.zeros_like(frames[0])] * (30 - len(frames))
-        else:
-            frames = frames[:30]
-
-        # Before permute: [frames, height, width, channels]
-        # After permute: [frames, channels, height, width]
-        return torch.FloatTensor(np.array(frames)).permute(0, 3, 1, 2)
+                try:
+                    frames = packet.decode()
+                except av.error.InvalidDataError:
+                    continue  # skip a damaged packet, keep the rest of the clip
+                for frame in frames:
+                    for out in resampler.resample(frame):
+                        chunks.append(out.to_ndarray().reshape(-1))
+                        samples += len(chunks[-1])
+            chunks += [out.to_ndarray().reshape(-1) for out in resampler.resample(None)]
+    except av.error.FFmpegError as e:
+        raise UserError("This file could not be read as a video. Try exporting it as an MP4.") from e
+    audio = np.concatenate(chunks or [np.zeros(0, np.int16)]).astype(np.float32) / 32768
+    if len(audio) < SAMPLE_RATE // 4:
+        raise UserError("This clip is too short. Try one with at least a full sentence.")
+    if len(audio) > MAX_SECONDS * SAMPLE_RATE:
+        raise UserError(f"This clip is longer than {MAX_SECONDS} seconds. Trim it and try again.")
+    return audio
 
 
-class AudioProcessor:
-    def extract_features(self, video_path, max_length=300):
-        audio_path = video_path.replace('.mp4', '.wav')
+def read_frames(path, segments):
+    """First FRAMES frames of every segment, from a single pass over the file."""
+    out = [[] for _ in segments]
+    cap = cv2.VideoCapture(path)
+    try:
+        if not cap.isOpened():
+            raise UserError("This video could not be opened. Try exporting it as an MP4.")
+        last_end = max(s["end"] for s in segments)
+        while cap.grab():
+            t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000
+            if t > last_end:
+                break
+            wanted = [i for i, s in enumerate(segments)
+                      if s["start"] <= t < s["end"] and len(out[i]) < FRAMES]
+            if not wanted:
+                continue
+            ok, frame = cap.retrieve()
+            if not ok:
+                continue
+            interp = cv2.INTER_LINEAR if VIDEO_SIZE == 224 else cv2.INTER_AREA
+            frame = cv2.resize(frame, (VIDEO_SIZE, VIDEO_SIZE), interpolation=interp)
+            for i in wanted:
+                out[i].append(frame)
+    finally:
+        cap.release()
+    return out
 
+
+def frames_to_tensor(frames):
+    clip = np.zeros((FRAMES, VIDEO_SIZE, VIDEO_SIZE, 3), np.float32)
+    if frames:
+        clip[:len(frames)] = np.stack(frames)
+    return torch.from_numpy(clip / 255.0).permute(0, 3, 1, 2).unsqueeze(0)
+
+
+class Analyzer:
+    def __init__(self, model_dir="."):
+        threads = cpu_threads()
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        if self.device.type == "cpu":
+            torch.set_num_threads(threads)
+
+        # Deployed copy first, then the one training/train.py writes.
+        folders = [model_dir, os.path.join(model_dir, "..", "training")]
+        paths = [os.path.join(f, "saved_models", "checkpoint.pth") for f in folders]
+        path = next((p for p in paths if os.path.exists(p)), None)
+        if path is None:
+            raise FileNotFoundError(f"Model weights not found at {paths[0]}")
+        self.model = MultimodalSentimentModel()
+        self.model.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
+        self.model.eval().to(self.device)
+
+        self.tokenizer = AutoTokenizer.from_pretrained("bert-base-uncased")
+        self.mel = torchaudio.transforms.MelSpectrogram(
+            sample_rate=SAMPLE_RATE, n_mels=64, n_fft=1024, hop_length=512)
+        # Whisper stays on the CPU: int8 is fast there and needs no CUDA libraries.
+        self.whisper = WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8", cpu_threads=threads)
+        self.lock = threading.Lock()
+
+    def transcribe(self, audio):
+        segments, _ = self.whisper.transcribe(
+            audio, beam_size=1, vad_filter=True, condition_on_previous_text=False)
+        limit = len(audio) / SAMPLE_RATE
+        found = []
+        for s in segments:
+            start, end = max(0.0, s.start), min(s.end, limit)
+            if s.text.strip() and end - start >= 0.1:
+                found.append({"start": round(start, 2), "end": round(end, 2), "text": s.text.strip()})
+        return found
+
+    def audio_features(self, audio, seg):
+        wave = audio[int(seg["start"] * SAMPLE_RATE):int(seg["end"] * SAMPLE_RATE)]
+        mel = self.mel(torch.from_numpy(wave.copy()).unsqueeze(0))
+        mel = (mel - mel.mean()) / mel.std().clamp_min(1e-8)
+        mel = torch.nn.functional.pad(mel, (0, max(0, MEL_FRAMES - mel.size(2))))
+        return mel[:, :, :MEL_FRAMES].unsqueeze(0)
+
+    @torch.inference_mode()
+    def classify(self, text, frames, mel):
+        # No padding to 128: the attention mask makes the result the same, only slower.
+        tokens = self.tokenizer(text, truncation=True, max_length=128, return_tensors="pt").to(self.device)
+        out = self.model(tokens, frames.to(self.device), mel.to(self.device))
+        emotions = out["emotions"].softmax(1)[0].tolist()
+        sentiments = out["sentiments"].softmax(1)[0].tolist()
+        return dict(zip(EMOTIONS, emotions)), dict(zip(SENTIMENTS, sentiments))
+
+    def stream(self, path):
+        """Yield event dicts: queued?, status, transcript, segment..., done."""
+        if not self.lock.acquire(blocking=False):
+            yield {"type": "queued"}
+            self.lock.acquire()
         try:
-            subprocess.run([
-                'ffmpeg',
-                '-i', video_path,
-                '-vn',
-                '-acodec', 'pcm_s16le',
-                '-ar', '16000',
-                '-ac', '1',
-                audio_path
-            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            t0 = time.perf_counter()
+            yield {"type": "status", "stage": "listening"}
+            audio = read_audio(path)
+            segments = self.transcribe(audio)
+            if not segments:
+                raise UserError("No speech was found in this clip. Try one where someone is talking.")
+            t1 = time.perf_counter()
+            yield {"type": "transcript", "duration": round(len(audio) / SAMPLE_RATE, 2),
+                   "segments": segments, "seconds": round(t1 - t0, 2)}
 
-            waveform, sample_rate = torchaudio.load(audio_path)
-
-            if sample_rate != 16000:
-                resampler = torchaudio.transforms.Resample(sample_rate, 16000)
-                waveform = resampler(waveform)
-
-            mel_spectrogram = torchaudio.transforms.MelSpectrogram(
-                sample_rate=16000,
-                n_mels=64,
-                n_fft=1024,
-                hop_length=512
-            )
-
-            mel_spec = mel_spectrogram(waveform)
-
-            # Normalize
-            mel_spec = (mel_spec - mel_spec.mean()) / mel_spec.std()
-
-            if mel_spec.size(2) < 300:
-                padding = 300 - mel_spec.size(2)
-                mel_spec = torch.nn.functional.pad(mel_spec, (0, padding))
-            else:
-                mel_spec = mel_spec[:, :, :300]
-
-            return mel_spec
-
-        except subprocess.CalledProcessError as e:
-            raise ValueError(f"Audio extraction error: {str(e)}")
-        except Exception as e:
-            raise ValueError(f"Audio error: {str(e)}")
+            clips = read_frames(path, segments)
+            for i, seg in enumerate(segments):
+                emotions, sentiments = self.classify(
+                    seg["text"], frames_to_tensor(clips[i]), self.audio_features(audio, seg))
+                clips[i] = None
+                yield {"type": "segment", "index": i, "emotions": emotions, "sentiments": sentiments}
+            yield {"type": "done", "seconds": round(time.perf_counter() - t0, 2)}
         finally:
-            if os.path.exists(audio_path):
-                os.remove(audio_path)
+            self.lock.release()
 
-
-class VideoUtteranceProcessor:
-    def __init__(self):
-        self.video_processor = VideoProcessor()
-        self.audio_processor = AudioProcessor()
-
-    def extract_segment(self, video_path, start_time, end_time, temp_dir="/tmp"):
-        os.makedirs(temp_dir, exist_ok=True)
-        segment_path = os.path.join(
-            temp_dir, f"segment_{start_time}_{end_time}.mp4")
-
-        subprocess.run([
-            "ffmpeg", "-i", video_path,
-            "-ss", str(start_time),
-            "-to", str(end_time),
-            "-c:v", "libx264",
-            "-c:a", "aac",
-            "-y",
-            segment_path
-        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-        if not os.path.exists(segment_path) or os.path.getsize(segment_path) == 0:
-            raise ValueError("Segment extraction failed: " + segment_path)
-
-        return segment_path
-
-
-def model_fn(model_dir):
-    # Load the model for inference
-    if not install_ffmpeg():
-        raise RuntimeError(
-            "FFmpeg installation failed - required for inference")
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = MultimodalSentimentModel().to(device)
-
-    model_path = os.path.join(model_dir, 'model.pth')
-    if not os.path.exists(model_path):
-        model_path = os.path.join(model_dir, "saved_models", 'checkpoint.pth')
-        if not os.path.exists(model_path):
-            raise FileNotFoundError(
-                "Model file not found in path " + model_path)
-
-    print("Loading model from path: " + model_path)
-    model.load_state_dict(torch.load(
-        model_path, map_location=device, weights_only=True))
-    model.eval()
-
-    return {
-        'model': model,
-        'tokenizer': AutoTokenizer.from_pretrained('bert-base-uncased'),
-        'transcriber': whisper.load_model(
-            "base",
-            device="cpu" if device.type == "cpu" else device,
-        ),
-        'device': device
-    }
-
-
-def predict_fn(input_data, model_dict):
-    model = model_dict['model']
-    tokenizer = model_dict['tokenizer']
-    device = model_dict['device']
-    video_path = input_data['video_path']
-
-    result = model_dict['transcriber'].transcribe(
-        video_path, word_timestamps=True)
-
-    utterance_processor = VideoUtteranceProcessor()
-    predictions = []
-
-    for segment in result["segments"]:
-        try:
-            segment_path = utterance_processor.extract_segment(
-                video_path,
-                segment["start"],
-                segment["end"]
-            )
-
-            video_frames = utterance_processor.video_processor.process_video(
-                segment_path)
-            audio_features = utterance_processor.audio_processor.extract_features(
-                segment_path)
-            text_inputs = tokenizer(
-                segment["text"],
-                padding="max_length",
-                truncation=True,
-                max_length=128,
-                return_tensors="pt"
-            )
-
-            # Move to device
-            text_inputs = {k: v.to(device) for k, v in text_inputs.items()}
-            video_frames = video_frames.unsqueeze(0).to(device)
-            audio_features = audio_features.unsqueeze(0).to(device)
-
-            # Get predictions
-            with torch.inference_mode():
-                outputs = model(text_inputs, video_frames, audio_features)
-                emotion_probs = torch.softmax(outputs["emotions"], dim=1)[0]
-                sentiment_probs = torch.softmax(
-                    outputs["sentiments"], dim=1)[0]
-
-                emotion_values, emotion_indices = torch.topk(emotion_probs, 3)
-                sentiment_values, sentiment_indices = torch.topk(
-                    sentiment_probs, 3)
-
-            predictions.append({
-                "start_time": segment["start"],
-                "end_time": segment["end"],
-                "text": segment["text"],
-                "emotions": [
-                    {"label": EMOTION_MAP[idx.item()], "confidence": conf.item()} for idx, conf in zip(emotion_indices, emotion_values)
-                ],
-                "sentiments": [
-                    {"label": SENTIMENT_MAP[idx.item()], "confidence": conf.item()} for idx, conf in zip(sentiment_indices, sentiment_values)
-                ]
-            })
-
-        except Exception as e:
-            print("Segment failed inference: " + str(e))
-
-        finally:
-            # Cleanup
-            if os.path.exists(segment_path):
-                os.remove(segment_path)
-    return {"utterances": predictions}
-
-
-def process_local_video(video_path, model_dir="."):
-    model_dict = model_fn(model_dir)
-
-    input_data = {'video_path': video_path}
-
-    predictions = predict_fn(input_data, model_dict)
-
-    for utterance in predictions["utterances"]:
-        print("\nUtterance:")
-        print(f"""Start: {utterance['start_time']}s, End: {
-              utterance['end_time']}s""")
-        print(f"Text: {utterance['text']}")
-        print("\n Top Emotions:")
-        for emotion in utterance['emotions']:
-            print(f"{emotion['label']}: {emotion['confidence']:.2f}")
-        print("\n Top Sentiments:")
-        for sentiment in utterance['sentiments']:
-            print(f"{sentiment['label']}: {sentiment['confidence']:.2f}")
-        print("-"*50)
+    def analyze(self, path):
+        """Same work as stream(), collected into one result."""
+        result = {}
+        for event in self.stream(path):
+            if event["type"] == "transcript":
+                result = {"duration": event["duration"], "segments": event["segments"]}
+            elif event["type"] == "segment":
+                result["segments"][event["index"]].update(
+                    emotions=event["emotions"], sentiments=event["sentiments"])
+            elif event["type"] == "done":
+                result["seconds"] = event["seconds"]
+        return result
 
 
 if __name__ == "__main__":
-    process_local_video("./dia2_utt3.mp4")
+    if len(sys.argv) != 2:
+        sys.exit("Usage: python inference.py path/to/video.mp4")
+    here = os.path.dirname(os.path.abspath(__file__))
+    for s in Analyzer(here).analyze(sys.argv[1])["segments"]:
+        emotion = max(s["emotions"], key=s["emotions"].get)
+        sentiment = max(s["sentiments"], key=s["sentiments"].get)
+        print(f"{s['start']:6.1f}s  {emotion:<9}{s['emotions'][emotion]:4.0%}  "
+              f"{sentiment:<9}{s['sentiments'][sentiment]:4.0%}  {s['text']}")
