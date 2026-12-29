@@ -7,8 +7,8 @@ const WIDTHS = [50, 100, 150];
 const WEIGHTS = [260, 900];
 const GUTTER = 58; // room for the percentage
 
-export function createStack(root, { onHover }) {
-  const rows = EMOTIONS.map(({ name, hex }, i) => {
+export function createStack(root) {
+  const rows = EMOTIONS.map(({ name, hex }) => {
     const row = document.createElement("div");
     row.className = "word";
     row.style.setProperty("--hue", hex);
@@ -16,8 +16,6 @@ export function createStack(root, { onHover }) {
     word.textContent = name;
     const score = document.createElement("span");
     row.append(word, score);
-    row.addEventListener("pointerenter", () => onHover(i));
-    row.addEventListener("pointerleave", () => onHover(-1));
     root.append(row);
     return { row, word, score, ems: null, last: "" };
   });

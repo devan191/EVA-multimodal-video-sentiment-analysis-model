@@ -24,11 +24,10 @@ let run = 0; // increases with every clip, so late results from an old one are i
 let request = null;
 let objectUrl = null;
 let touched = false; // the viewer has already pressed play or scrubbed
-let hoverWord = -1;
 let hovered = null; // sentence under the pointer on the timeline
 let limits = { max_seconds: 120, max_bytes: 100 * 1024 * 1024 };
 
-const stack = createStack($("stack"), { onHover: (i) => { hoverWord = i; } });
+const stack = createStack($("stack"));
 const river = createRiver($("flow"));
 
 function el(tag, props = {}, ...children) {
@@ -45,8 +44,9 @@ function setStatus(text, isError = false) {
 /* Every frame: ease the shown scores toward this moment's scores */
 
 const EVEN = new Array(7).fill(1 / 7);
-const shown = [...EVEN];
-let lit = 0.6, previous = performance.now(), current = "";
+const OPENING = [0.23, 0.07, 0.1, 0.21, 0.06, 0.2, 0.13]; // start screen: one still arrangement
+const shown = [...OPENING];
+let lit = 1, previous = performance.now(), current = "";
 
 const segmentAt = (t) => segments.findIndex((s) => t >= s.start && t < s.end);
 
@@ -57,17 +57,9 @@ function lastScored(t) {
   return null;
 }
 
-function target(now) {
-  if (hoverWord >= 0 && document.body.dataset.state === "idle") {
-    return EMOTIONS.map((_, i) => (i === hoverWord ? 0.7 : 0.05));
-  }
-  const waiting = document.body.dataset.state !== "idle" && !segments.some((s) => s.scores);
-  if (waiting) return EVEN; // equal sizes, so nothing looks like a result yet
-  if (!segments.length) {
-    // Nothing analyzed yet: a slow swell through all seven colours.
-    const drift = calm.matches ? 0 : now / 2600;
-    return EMOTIONS.map((_, i) => Math.exp(1.5 * Math.sin(drift + i * 2.4)));
-  }
+function target() {
+  if (document.body.dataset.state === "idle") return OPENING;
+  if (!segments.some((s) => s.scores)) return EVEN; // equal sizes, so nothing looks like a result yet
   const t = player.currentTime;
   return segments[segmentAt(t)]?.scores || lastScored(t) || segments.find((s) => s.scores).scores;
 }
@@ -75,10 +67,13 @@ function target(now) {
 function frame(now) {
   const dt = Math.min(0.1, (now - previous) / 1000);
   previous = now;
-  const goal = target(now);
+  const goal = target();
   const sum = goal.reduce((a, b) => a + b, 0) || 1;
   const pull = calm.matches ? 1 : 1 - Math.exp(-dt * 6);
-  for (let i = 0; i < 7; i++) shown[i] += (goal[i] / sum - shown[i]) * pull;
+  for (let i = 0; i < 7; i++) {
+    const left = goal[i] / sum - shown[i];
+    shown[i] += Math.abs(left) < 0.002 ? left : left * pull; // land, rather than creep the last pixel
+  }
 
   const t = player.currentTime || 0;
   const idle = document.body.dataset.state === "idle";
@@ -92,6 +87,15 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+
+// The caption's box never changes size, so the video doesn't either. Long sentences get smaller text.
+function fitCaption() {
+  const box = $("caption");
+  box.style.fontSize = "";
+  let size = parseFloat(getComputedStyle(box).fontSize);
+  while (box.scrollHeight > box.clientHeight + 1 && size > 14) box.style.fontSize = `${--size}px`;
+}
+new ResizeObserver(fitCaption).observe($("caption"));
 
 // The sentence at t or, in a pause, the one just spoken.
 function spokenAt(t) {
@@ -111,6 +115,7 @@ function showMoment(t) {
   current = key;
   [...$("lines").children].forEach((row, n) => row.classList.toggle("now", n === i));
   $("caption").textContent = segment.text;
+  fitCaption();
   $("caption").classList.toggle("rest", pause);
   $("when").textContent = `${exact(segment.start)} to ${exact(segment.end)}, sentence ${i + 1} of ${segments.length}`;
   $("back").disabled = i === 0;
