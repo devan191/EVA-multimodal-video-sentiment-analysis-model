@@ -110,7 +110,16 @@ def predict(video: UploadFile = File(...)):
         os.remove(path)
 
 
-app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
+class WebFiles(StaticFiles):
+    """Browsers check for a newer copy on every visit, so an update never mixes old and new files."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/", WebFiles(directory=WEB, html=True), name="web")
 
 if __name__ == "__main__":
     uvicorn.run(app, host=os.getenv("HOST", "0.0.0.0"), port=int(os.getenv("PORT", "7860")))
