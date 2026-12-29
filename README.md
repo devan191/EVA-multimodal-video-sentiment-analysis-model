@@ -2,7 +2,7 @@
 
 EVA reads the words, the face and the voice in a video, and shows the emotion of every sentence as it plays.
 
-**[Live demo](https://huggingface.co/spaces/devangoyal/EVA-multimodal-video-sentiment-analysis-model)**
+**[Live demo](https://devangoyal-eva-multimodal-video-sentiment-analysis-model.hf.space)**
 
 ## What it does
 
